@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  python:
+    name: Lint, type-check, and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install -U pip
+          pip install -e ".[dev]"
+      - name: Ruff lint
+        run: ruff check src tests
+      - name: Ruff format
+        run: ruff format --check src tests
+      - name: mypy
+        run: mypy src/mlops_platform
+      - name: Pytest
+        run: pytest
+      - name: Pipeline smoke test
+        env:
+          MLFLOW_DISABLE_AGENT_HINT: "1"
+        run: python -m mlops_platform.pipelines.run --config params.yaml
+
+  docker:
+    name: Docker build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build inference image
+        run: docker build -f docker/Dockerfile.api -t mlops-platform-api:ci .
+      - name: Build training image
+        run: docker build -f docker/Dockerfile.train -t mlops-platform-train:ci .
+
+  helm:
+    name: Helm lint and template
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Lint chart
+        run: helm lint deploy/helm/mlops-platform
+      - name: Template staging
+        run: helm template mlops-platform deploy/helm/mlops-platform -f deploy/helm/mlops-platform/values-staging.yaml
+      - name: Template production
+        run: helm template mlops-platform deploy/helm/mlops-platform -f deploy/helm/mlops-platform/values-prod.yaml
+
+  terraform:
+    name: Terraform fmt and validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+      - name: Format check
+        run: terraform fmt -check -recursive infra/terraform
+      - name: Validate staging
+        run: |
+          terraform -chdir=infra/terraform/environments/staging init -backend=false
+          terraform -chdir=infra/terraform/environments/staging validate
+      - name: Validate production
+        run: |
+          terraform -chdir=infra/terraform/environments/prod init -backend=false
+          terraform -chdir=infra/terraform/environments/prod validate

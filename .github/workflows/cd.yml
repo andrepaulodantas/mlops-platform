@@ -1,0 +1,100 @@
+name: CD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+env:
+  IMAGE_NAME: ghcr.io/${{ github.repository }}
+
+jobs:
+  build-and-push:
+    name: Build and push images
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compute image tag
+        id: meta
+        run: echo "tag=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile.api
+          push: true
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.tag }}
+            ${{ env.IMAGE_NAME }}:staging
+      - name: Build and push training image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile.train
+          push: true
+          tags: |
+            ${{ env.IMAGE_NAME }}-train:${{ steps.meta.outputs.tag }}
+            ${{ env.IMAGE_NAME }}-train:staging
+
+  deploy-staging:
+    name: Deploy staging
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Configure kubeconfig
+        if: ${{ secrets.KUBE_CONFIG_STAGING != '' }}
+        run: |
+          mkdir -p "$HOME/.kube"
+          echo "${{ secrets.KUBE_CONFIG_STAGING }}" | base64 -d > "$HOME/.kube/config"
+      - name: Helm upgrade staging
+        if: ${{ secrets.KUBE_CONFIG_STAGING != '' }}
+        run: |
+          helm upgrade --install mlops-platform deploy/helm/mlops-platform \
+            --namespace mlops-platform --create-namespace \
+            -f deploy/helm/mlops-platform/values-staging.yaml \
+            --set image.repository=${{ env.IMAGE_NAME }} \
+            --set image.tag=${{ needs.build-and-push.outputs.image_tag }}
+      - name: Skip cluster deploy when kubeconfig is absent
+        if: ${{ secrets.KUBE_CONFIG_STAGING == '' }}
+        run: echo "KUBE_CONFIG_STAGING is not configured; image push completed and Helm deploy was skipped."
+
+  deploy-production:
+    name: Deploy production
+    needs: [build-and-push, deploy-staging]
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Configure kubeconfig
+        if: ${{ secrets.KUBE_CONFIG_PROD != '' }}
+        run: |
+          mkdir -p "$HOME/.kube"
+          echo "${{ secrets.KUBE_CONFIG_PROD }}" | base64 -d > "$HOME/.kube/config"
+      - name: Helm upgrade production
+        if: ${{ secrets.KUBE_CONFIG_PROD != '' }}
+        run: |
+          helm upgrade --install mlops-platform deploy/helm/mlops-platform \
+            --namespace mlops-platform --create-namespace \
+            -f deploy/helm/mlops-platform/values-prod.yaml \
+            --set image.repository=${{ env.IMAGE_NAME }} \
+            --set image.tag=${{ needs.build-and-push.outputs.image_tag }}
+      - name: Skip cluster deploy when kubeconfig is absent
+        if: ${{ secrets.KUBE_CONFIG_PROD == '' }}
+        run: echo "KUBE_CONFIG_PROD is not configured; production rollout was skipped pending environment approval and cluster credentials."

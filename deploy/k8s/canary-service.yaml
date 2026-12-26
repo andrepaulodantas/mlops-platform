@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: mlops-platform-canary
+  namespace: mlops-platform
+  labels:
+    app.kubernetes.io/name: mlops-platform
+    app.kubernetes.io/component: canary
+spec:
+  selector:
+    app.kubernetes.io/name: mlops-platform
+    app.kubernetes.io/component: canary
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8000

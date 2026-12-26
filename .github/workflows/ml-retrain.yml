@@ -1,0 +1,61 @@
+name: ML Retrain
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      promote:
+        description: "Promote the candidate model when the quality gate passes"
+        type: boolean
+        default: true
+
+jobs:
+  retrain:
+    name: Retrain, evaluate drift, and apply promotion gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install -U pip
+          pip install -e ".[dev]"
+      - name: Run training pipeline
+        run: python -m mlops_platform.pipelines.run --config params.yaml
+      - name: Evaluate drift report
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("artifacts/reports/drift_report.json").read_text())
+          print(json.dumps({
+              "dataset_drifted": report["dataset_drifted"],
+              "max_psi": report["max_psi"],
+              "drifted_features": report["drifted_features"],
+          }, indent=2))
+          PY
+      - name: Enforce promotion gate
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.promote == false }}
+        run: echo "Promotion skipped by workflow input."
+      - name: Confirm promotion decision
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.promote }}
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          decision = json.loads(Path("artifacts/reports/promotion_decision.json").read_text())
+          print(json.dumps(decision, indent=2))
+          if not decision["promoted"]:
+              raise SystemExit("Promotion gate rejected the candidate model")
+          PY
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: retrain-artifacts
+          path: |
+            artifacts/reports/
+            artifacts/models/production/

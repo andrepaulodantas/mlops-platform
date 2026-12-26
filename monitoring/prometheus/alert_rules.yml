@@ -1,0 +1,42 @@
+groups:
+  - name: mlops-platform
+    rules:
+      - alert: HighP95Latency
+        expr: histogram_quantile(0.95, sum by (le, path) (rate(mlops_http_request_duration_seconds_bucket[5m]))) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 inference latency is above 500ms"
+          description: "Path {{ $labels.path }} has p95 latency {{ $value }}s."
+
+      - alert: High5xxRate
+        expr: |
+          sum(rate(mlops_http_requests_total{status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(mlops_http_requests_total[5m])), 0.001)
+          > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Inference API 5xx rate is above 5%"
+          description: "The API is returning elevated server errors."
+
+      - alert: PodCrashLooping
+        expr: increase(kube_pod_container_status_restarts_total{container="inference-api"}[15m]) > 3
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Inference API pod is crash looping"
+          description: "Container {{ $labels.pod }} restarted more than 3 times in 15 minutes."
+
+      - alert: FeatureDriftPSI
+        expr: max(mlops_feature_drift_psi) > 0.2
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Feature drift PSI exceeded 0.20"
+          description: "At least one served feature has PSI {{ $value }} against the training reference."

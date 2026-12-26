@@ -1,0 +1,47 @@
+data:
+  seed: 42
+  n_train: 6000
+  n_test: 1500
+  n_production: 1200
+  fraud_rate_target: 0.12
+  production_drift: false
+
+train:
+  model_version: "1.0.0"
+  max_depth: 6
+  learning_rate: 0.08
+  max_iter: 180
+  min_samples_leaf: 20
+  l2_regularization: 0.05
+  decision_threshold: 0.50
+
+promotion:
+  min_roc_auc: 0.88
+  min_f1: 0.70
+
+drift:
+  psi_threshold: 0.20
+  ks_pvalue_threshold: 0.05
+  n_bins: 10
+
+mlflow:
+  enabled: true
+  register: true
+  tracking_uri: sqlite:///mlruns/mlflow.db
+  experiment_name: fraud-risk-scorer
+  model_name: fraud-risk-scorer
+
+paths:
+  raw_train: data/raw/train.csv
+  raw_test: data/raw/test.csv
+  production_batch: data/raw/production.csv
+  schema_report: artifacts/reports/schema_report.json
+  features_train: data/features/train.parquet
+  features_test: data/features/test.parquet
+  features_production: data/features/production.parquet
+  candidate_model_dir: artifacts/models/candidate
+  production_model_dir: artifacts/models/production
+  evaluation_report: artifacts/reports/evaluation.json
+  promotion_decision: artifacts/reports/promotion_decision.json
+  drift_report: artifacts/reports/drift_report.json
+  reference_features: artifacts/models/production/reference_features.parquet

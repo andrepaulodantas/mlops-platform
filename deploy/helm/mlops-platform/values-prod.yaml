@@ -1,0 +1,43 @@
+replicaCount: 3
+
+image:
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+
+ingress:
+  hosts:
+    - host: mlops.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: mlops-platform-tls
+      hosts:
+        - mlops.example.com
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: "2"
+    memory: 2Gi
+
+autoscaling:
+  minReplicas: 3
+  maxReplicas: 20
+  targetCPUUtilizationPercentage: 65
+
+podDisruptionBudget:
+  minAvailable: 2
+
+config:
+  environment: production
+  logLevel: INFO
+  canaryTrafficPercent: "5"
+  shadowEnabled: "false"
+
+canary:
+  enabled: true
+  replicaCount: 1
+  trafficPercent: 5

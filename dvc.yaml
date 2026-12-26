@@ -1,0 +1,85 @@
+stages:
+  generate_data:
+    cmd: python -m mlops_platform.pipelines.generate_data --config params.yaml
+    deps:
+      - src/mlops_platform/data/generate.py
+      - src/mlops_platform/constants.py
+      - params.yaml
+    params:
+      - data
+      - paths
+    outs:
+      - data/raw/train.csv
+      - data/raw/test.csv
+      - data/raw/production.csv
+
+  validate:
+    cmd: python -m mlops_platform.pipelines.validate --config params.yaml
+    deps:
+      - src/mlops_platform/pipelines/validate.py
+      - src/mlops_platform/data/schema.py
+      - data/raw/train.csv
+      - data/raw/test.csv
+      - data/raw/production.csv
+    outs:
+      - artifacts/reports/schema_report.json
+
+  features:
+    cmd: python -m mlops_platform.pipelines.features --config params.yaml
+    deps:
+      - src/mlops_platform/pipelines/features.py
+      - src/mlops_platform/data/features.py
+      - data/raw/train.csv
+      - data/raw/test.csv
+      - data/raw/production.csv
+    outs:
+      - data/features/train.parquet
+      - data/features/test.parquet
+      - data/features/production.parquet
+
+  train:
+    cmd: python -m mlops_platform.pipelines.train --config params.yaml
+    deps:
+      - src/mlops_platform/pipelines/train.py
+      - data/features/train.parquet
+    params:
+      - train
+      - data.seed
+      - mlflow
+    outs:
+      - artifacts/models/candidate
+
+  evaluate:
+    cmd: python -m mlops_platform.pipelines.evaluate --config params.yaml
+    deps:
+      - src/mlops_platform/pipelines/evaluate.py
+      - artifacts/models/candidate
+      - data/features/test.parquet
+    params:
+      - train.decision_threshold
+    outs:
+      - artifacts/reports/evaluation.json
+
+  promote:
+    cmd: python -m mlops_platform.pipelines.promote --config params.yaml
+    deps:
+      - src/mlops_platform/pipelines/promote.py
+      - artifacts/models/candidate
+      - artifacts/reports/evaluation.json
+    params:
+      - promotion
+      - mlflow
+    outs:
+      - artifacts/reports/promotion_decision.json
+      - artifacts/models/production
+
+  drift:
+    cmd: python -m mlops_platform.monitoring.drift --config params.yaml
+    deps:
+      - src/mlops_platform/monitoring/drift.py
+      - artifacts/models/production/reference_features.parquet
+      - data/features/production.parquet
+    params:
+      - drift
+    outs:
+      - artifacts/reports/drift_report.json

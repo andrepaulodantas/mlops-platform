@@ -1,0 +1,48 @@
+{{- if .Values.driftCronJob.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "mlops-platform.fullname" . }}-drift
+  labels:
+    {{- include "mlops-platform.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.driftCronJob.schedule | quote }}
+  successfulJobsHistoryLimit: {{ .Values.driftCronJob.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ .Values.driftCronJob.failedJobsHistoryLimit }}
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            {{- include "mlops-platform.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: drift
+        spec:
+          restartPolicy: OnFailure
+          serviceAccountName: {{ include "mlops-platform.serviceAccountName" . }}
+          securityContext:
+            {{- toYaml .Values.podSecurityContext | nindent 12 }}
+          containers:
+            - name: drift
+              image: "{{ .Values.driftCronJob.image.repository }}:{{ .Values.driftCronJob.image.tag }}"
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              securityContext:
+                {{- toYaml .Values.securityContext | nindent 16 }}
+              command: ["python", "-m", "mlops_platform.monitoring.drift"]
+              args: ["--config", "params.yaml"]
+              envFrom:
+                - configMapRef:
+                    name: {{ include "mlops-platform.fullname" . }}
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+          volumes:
+            - name: tmp
+              emptyDir: {}
+{{- end }}

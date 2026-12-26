@@ -1,0 +1,84 @@
+services:
+  inference-api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    image: mlops-platform-api:local
+    container_name: mlops-inference-api
+    ports:
+      - "8000:8000"
+    environment:
+      MLOPS_ENVIRONMENT: local
+      MLOPS_LOG_LEVEL: INFO
+      MLOPS_LOCAL_MODEL_DIR: /app/artifacts/models/production
+      MLOPS_MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLOPS_CANARY_TRAFFIC_PERCENT: "0"
+      MLOPS_SHADOW_ENABLED: "false"
+    depends_on:
+      mlflow:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - mlops
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.16.2
+    container_name: mlops-mlflow
+    ports:
+      - "5000:5000"
+    environment:
+      MLFLOW_TRACKING_URI: sqlite:///mlflow/mlflow.db
+    volumes:
+      - mlflow-data:/mlflow
+    command: >
+      mlflow server
+      --host 0.0.0.0
+      --port 5000
+      --backend-store-uri sqlite:///mlflow/mlflow.db
+      --default-artifact-root /mlflow/artifacts
+    networks:
+      - mlops
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: mlops-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    depends_on:
+      - inference-api
+    networks:
+      - mlops
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: mlops-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    networks:
+      - mlops
+
+volumes:
+  mlflow-data:
+
+networks:
+  mlops:
+    driver: bridge
