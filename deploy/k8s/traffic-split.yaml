@@ -1,0 +1,64 @@
+# NGINX canary annotations split 90% stable / 10% canary.
+# Apply after the stable Helm release and the canary Deployment/Service.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mlops-platform-canary
+  namespace: mlops-platform
+  annotations:
+    nginx.ingress.kubernetes.io/canary: "true"
+    nginx.ingress.kubernetes.io/canary-weight: "10"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: mlops.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: mlops-platform-canary
+                port:
+                  number: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mlops-platform-stable
+  namespace: mlops-platform
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: mlops.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: mlops-platform-stable
+                port:
+                  number: 80
+---
+# Istio-style traffic split for clusters that use a VirtualService.
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: mlops-platform
+  namespace: mlops-platform
+spec:
+  hosts:
+    - mlops.example.com
+  http:
+    - route:
+        - destination:
+            host: mlops-platform-stable
+            port:
+              number: 80
+          weight: 90
+        - destination:
+            host: mlops-platform-canary
+            port:
+              number: 80
+          weight: 10

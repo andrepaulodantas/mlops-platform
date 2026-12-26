@@ -1,0 +1,12 @@
+apiVersion: v2
+name: mlops-platform
+description: Production Helm chart for the fraud-risk inference API
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+home: https://github.com/andrepaulodantas/mlops-platform
+sources:
+  - https://github.com/andrepaulodantas/mlops-platform
+maintainers:
+  - name: André Araújo
+    email: andrepda@id.uff.br

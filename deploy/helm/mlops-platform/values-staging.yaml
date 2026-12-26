@@ -1,0 +1,29 @@
+replicaCount: 1
+
+image:
+  tag: staging
+
+ingress:
+  hosts:
+    - host: mlops.staging.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+
+autoscaling:
+  minReplicas: 1
+  maxReplicas: 3
+
+config:
+  environment: staging
+  logLevel: DEBUG
+  canaryTrafficPercent: "10"
+  shadowEnabled: "true"
+
+canary:
+  enabled: true
+  replicaCount: 1
+  trafficPercent: 10
+
+driftCronJob:
+  schedule: "*/30 * * * *"

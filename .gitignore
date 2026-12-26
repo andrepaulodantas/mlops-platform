@@ -1,0 +1,72 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+*.egg-info/
+.eggs/
+dist/
+build/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.cache/
+
+# ML artifacts and generated data
+artifacts/
+data/raw/
+data/processed/
+data/features/
+mlruns/
+mlartifacts/
+.dvc/cache/
+.dvc/tmp/
+*.joblib
+*.pkl
+
+# DVC local state
+.dvc/config.local
+.dvc/plots/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Docker / local
+.docker/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Coverage and reports
+reports/
+coverage.xml
